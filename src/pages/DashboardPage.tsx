@@ -23,10 +23,10 @@ type Kpi = { label: string; value: number; share: number; icon: LucideIcon; tone
 type Slice = { label: string; value: number; tone: Tone }
 /** 진도번호 처리결과(기준설정 화면과 같은 값). rate는 검수배정일 때만 의미가 있다. */
 type ProgressStat = { stage: string; progress: number; route: RuleResult; total: number; review: number; corrected: number; rate: number }
-type Composition = { total: number; auto: number; review: number; center: number }
-/** total = 처리(AI + 채점센터) 장 수, filtered = 채점 전에 걸러진 장 수(제출 = total + filtered) */
-type StageStat = Composition & { stage: string; filtered: number; corrected: number; rate: number; progresses: ProgressStat[] }
-type SubjectStat = Composition & { subject: Subject; filtered: number; corrected: number; rate: number; stages: StageStat[]; overCount: number; reviewProgresses: number }
+/** total = 제출 장 수 = 자동확정 + 검수후확정 + 채점센터 + 필터링(filter = 채점 전에 걸러진 장 수) */
+type Composition = { total: number; auto: number; review: number; center: number; filter: number }
+type StageStat = Composition & { stage: string; corrected: number; rate: number; progresses: ProgressStat[] }
+type SubjectStat = Composition & { subject: Subject; corrected: number; rate: number; stages: StageStat[]; overCount: number; reviewProgresses: number }
 // 과목별 처리 구성의 표시 순서(기준설정 화면의 과목별 배정 비중과 같은 순서)
 const subjectOrder: Subject[] = ['국어', '수학', '영어', '과학'].filter((item): item is Subject => (subjects as readonly string[]).includes(item))
 
@@ -36,7 +36,7 @@ export function DashboardPage() {
   const { ruleSettings } = useAdminData()
   // 처리 구성·오류율: 저장된 배정 기준으로 과목·단계·진도번호를 한 번에 집계해 모든 영역이 같은 값을 쓴다.
   const subjectStats = useMemo(() => buildSubjectStats(ruleSettings, selectedMonth), [ruleSettings, selectedMonth])
-  const month = subjectStats.reduce((sum, item) => ({ auto: sum.auto + item.auto, review: sum.review + item.review, center: sum.center + item.center, filtered: sum.filtered + item.filtered }), { auto: 0, review: 0, center: 0, filtered: 0 })
+  const month = subjectStats.reduce((sum, item) => ({ auto: sum.auto + item.auto, review: sum.review + item.review, center: sum.center + item.center, filtered: sum.filtered + item.filter }), { auto: 0, review: 0, center: 0, filtered: 0 })
   const [errorSubject, setErrorSubject] = useState<Subject | null>(null)
   const [compositionSubject, setCompositionSubject] = useState<Subject | null>(null)
   const errorDetail = subjectStats.find((item) => item.subject === errorSubject)
@@ -131,17 +131,17 @@ export function DashboardPage() {
     </section>
     <section className="dashboard-subject-card">
       <header>
-        <div><strong>과목별 처리 구성 <small>(답안 장수)</small></strong><span>기준월에 처리된 답안지를 저장된 배정 기준으로 나눈 비중 · 막대를 누르면 단계·진도번호별 상세</span></div>
+        <div><strong>과목별 처리 구성 <small>(답안 장수)</small></strong><span>기준월 제출 답안지를 필터링과 저장된 배정 기준으로 나눈 비중 · 막대를 누르면 단계·진도번호별 상세</span></div>
         <ul>
-          {(['auto', 'review', 'center'] as const).map((tone) => <li key={tone}><i style={{ background: toneColors[tone] }}/>{tone === 'auto' ? '자동확정' : tone === 'review' ? '검수후확정' : '채점센터'}</li>)}
+          {compositionTones.map((tone) => <li key={tone}><i style={{ background: toneColors[tone] }}/>{toneLabels[tone]}</li>)}
         </ul>
       </header>
       <div className="dashboard-subject-rows">
         {subjectStats.map((row) => (
           <button type="button" className="dashboard-subject-row" key={row.subject} onClick={() => setCompositionSubject(row.subject)} aria-label={`${row.subject} 처리 구성 상세 보기`}>
             <strong>{row.subject}</strong>
-            <div className="dashboard-subject-bar" role="img" aria-label={`${row.subject} 자동확정 ${percent(row.auto, row.total).toFixed(1)}%, 검수후확정 ${percent(row.review, row.total).toFixed(1)}%, 채점센터 ${percent(row.center, row.total).toFixed(1)}%`}>
-              {(['auto', 'review', 'center'] as const).map((tone) => {
+            <div className="dashboard-subject-bar" role="img" aria-label={`${row.subject} ${compositionTones.map((tone) => `${toneLabels[tone]} ${percent(row[tone], row.total).toFixed(1)}%`).join(', ')}`}>
+              {compositionTones.map((tone) => {
                 const share = percent(row[tone], row.total)
                 return <span key={tone} className={`segment-${tone}`} style={{ width: `${share}%`, background: toneColors[tone] }}>{share >= 8 ? `${share.toFixed(0)}%` : ''}</span>
               })}
@@ -186,18 +186,18 @@ function buildSubjectStats(ruleSettings: RuleSettings, month: string): SubjectSt
       const rawCorrected = progresses.reduce((sum, item) => sum + item.corrected, 0)
       // 제출량 중 필터링된 장 수를 먼저 빼고, 남은 처리량을 배정별로 나눈다.
       const submitted = monthRows.filter((row) => row.subject === subject && row.stage === stage).reduce((sum, row) => sum + row.total, 0)
-      const filtered = Math.round(submitted * getFilteredShare(subject, stage, month))
-      const total = submitted - filtered
-      const auto = rawTotal ? Math.round(total * routeVolume('자동확정') / rawTotal) : 0
-      const review = rawTotal ? Math.round(total * rawReview / rawTotal) : 0
-      const center = total - auto - review
+      const filter = Math.round(submitted * getFilteredShare(subject, stage, month))
+      const processed = submitted - filter
+      const auto = rawTotal ? Math.round(processed * routeVolume('자동확정') / rawTotal) : 0
+      const review = rawTotal ? Math.round(processed * rawReview / rawTotal) : 0
+      const center = processed - auto - review
       const corrected = rawReview ? Math.round(review * rawCorrected / rawReview) : 0
-      return { stage, total, filtered, auto, review, center, corrected, rate: roundRate(percent(corrected, review)), progresses }
+      return { stage, total: submitted, filter, auto, review, center, corrected, rate: roundRate(percent(corrected, review)), progresses }
     })
-    const sum = (key: 'total' | 'filtered' | 'auto' | 'review' | 'center' | 'corrected') => stages.reduce((value, item) => value + item[key], 0)
+    const sum = (key: 'total' | 'filter' | 'auto' | 'review' | 'center' | 'corrected') => stages.reduce((value, item) => value + item[key], 0)
     const review = sum('review')
     const corrected = sum('corrected')
-    return { subject, total: sum('total'), filtered: sum('filtered'), auto: sum('auto'), review, center: sum('center'), corrected, rate: roundRate(percent(corrected, review)), stages, overCount, reviewProgresses }
+    return { subject, total: sum('total'), filter: sum('filter'), auto: sum('auto'), review, center: sum('center'), corrected, rate: roundRate(percent(corrected, review)), stages, overCount, reviewProgresses }
   })
 }
 
@@ -287,9 +287,9 @@ function ErrorDetailModal({ detail, month, onClose }: { detail: SubjectStat; mon
   </div>
 }
 
-const compositionTones = ['auto', 'review', 'center'] as const
-const toneLabels: Record<(typeof compositionTones)[number], string> = { auto: '자동확정', review: '검수후확정', center: '채점센터' }
-const routeTone: Record<RuleResult, (typeof compositionTones)[number]> = { 자동확정: 'auto', 검수후확정: 'review', 채점센터: 'center' }
+const compositionTones = ['auto', 'review', 'center', 'filter'] as const
+const toneLabels: Record<(typeof compositionTones)[number], string> = { auto: '자동확정', review: '검수후확정', center: '채점센터', filter: '필터링' }
+const routeTone: Record<RuleResult, Exclude<(typeof compositionTones)[number], 'filter'>> = { 자동확정: 'auto', 검수후확정: 'review', 채점센터: 'center' }
 
 // 과목 처리 구성 상세 팝업: 단계별 구성과 처리량 많은 진도번호(기본: 채점배정 = AI 전환 후보)
 function CompositionDetailModal({ detail, month, onClose }: { detail: SubjectStat; month: string; onClose: () => void }) {
