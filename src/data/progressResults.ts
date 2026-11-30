@@ -10,9 +10,11 @@ import { effectiveResult, type ProgressSetting } from './operationRules'
 /** 오류율 관리 기준(%): 이 값을 넘으면 주의 대상 */
 export const ERROR_RATE_THRESHOLD = 1
 
-// 오류율 예시 차이: 국어가 가장 높고(관리 기준 초과), 국어 안에서도 일부 단계가 특히 높다.
-const subjectErrorBias: Record<string, number> = { 국어: 0.0045, 과학: 0.0012, 영어: 0.0009, 수학: 0 }
-const stageErrorBias: Record<string, number> = { '국어|2A': 0.0065, '국어|A1': 0.0055, '국어|B1': 0.004 }
+// 오류율 예시 차이: 대부분 진도번호는 관리 기준(1%) 아래이고, 국어 일부 단계의 특정 진도번호(hot spot)가
+// 유독 높아 국어 과목 오류율이 관리 기준을 넘는다.
+const subjectErrorBias: Record<string, number> = { 국어: 0.0015, 과학: 0.0008, 영어: 0.0006, 수학: 0 }
+/** 단계별 [오류가 높은 진도번호 비율(%), 추가 오류율] */
+const stageHotSpots: Record<string, [number, number]> = { '국어|2A': [35, 0.06], '국어|A1': [30, 0.055], '국어|B1': [20, 0.05] }
 
 export type ProgressResult = { total: number; auto: number; review: number; center: number; corrected: number }
 
@@ -38,9 +40,11 @@ export function getProgressResult(subject: string, stage: string, progress: numb
   const route = effectiveResult(setting)
   const result: ProgressResult = { total: 0, auto: 0, review: 0, center: 0, corrected: 0 }
   let corrected = 0
-  // 진도번호마다 고유한 기본 오류율(약 0.5%~1.4%)에 과목·단계 차이를 더하고, 달마다 조금씩 낮아진다.
+  // 진도번호마다 고유한 기본 오류율(대부분 약 0.6%, 드물게 1.5%까지)에 과목 차이와 hot spot을 더하고, 달마다 조금씩 낮아진다.
   const unit = (hash(`${subject}|${stage}|${progress}|error`) % 1000) / 1000
-  const baseErrorRate = 0.005 + unit ** 6 * 0.009 + (subjectErrorBias[subject] ?? 0) + (stageErrorBias[`${subject}|${stage}`] ?? 0)
+  const hotSpot = stageHotSpots[`${subject}|${stage}`]
+  const hot = hotSpot && hash(`${subject}|${stage}|${progress}|hot`) % 100 < hotSpot[0] ? hotSpot[1] : 0
+  const baseErrorRate = 0.0055 + unit ** 25 * 0.01 + (subjectErrorBias[subject] ?? 0) + hot
   daysBetween(start, end).forEach((day) => {
     const seed = hash(`${subject}|${stage}|${progress}|${day}`)
     const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
