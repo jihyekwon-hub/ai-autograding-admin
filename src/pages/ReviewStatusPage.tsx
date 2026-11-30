@@ -9,7 +9,7 @@ import { ReviewedSheetView } from '../components/ReviewedWorksheetView'
 
 const number = new Intl.NumberFormat('ko-KR')
 
-type ColumnKey = 'date' | 'reviewer' | 'subject' | 'stage' | 'progress' | 'question'
+type ColumnKey = 'date' | 'reviewer' | 'team' | 'subject' | 'stage' | 'progress' | 'question'
 type Column = { key: ColumnKey; label: string; filterValue: (item: GradingError) => string; sortValue: (item: GradingError) => string | number; render: (item: GradingError) => string }
 
 export function ReviewStatusPage() {
@@ -23,10 +23,12 @@ export function ReviewStatusPage() {
   const [sort, setSort] = useState<{ key: ColumnKey; direction: SortDirection } | null>(null)
 
   const reviewerName = (id: string) => reviewers.find((reviewer) => reviewer.id === id)?.name ?? id
+  const reviewerTeam = (id: string) => reviewers.find((reviewer) => reviewer.id === id)?.team ?? '-'
   const columns: Column[] = [
     // 일시는 엑셀의 날짜 필터처럼 날짜(일) 단위로 거른다.
     { key: 'date', label: '일시', filterValue: (item) => item.timestamp.slice(0, 10), sortValue: (item) => item.timestamp, render: (item) => item.timestamp },
     { key: 'reviewer', label: '담당 검수교사', filterValue: (item) => reviewerName(item.reviewerId), sortValue: (item) => reviewerName(item.reviewerId), render: (item) => reviewerName(item.reviewerId) },
+    { key: 'team', label: '소속팀', filterValue: (item) => reviewerTeam(item.reviewerId), sortValue: (item) => reviewerTeam(item.reviewerId), render: (item) => reviewerTeam(item.reviewerId) },
     { key: 'subject', label: '과목', filterValue: (item) => item.subject, sortValue: (item) => item.subject, render: (item) => item.subject },
     { key: 'stage', label: '단계', filterValue: (item) => item.stage, sortValue: (item) => item.stage, render: (item) => item.stage },
     { key: 'progress', label: '진도번호', filterValue: (item) => String(item.progress), sortValue: (item) => item.progress, render: (item) => String(item.progress) },
@@ -103,7 +105,7 @@ export function ReviewStatusPage() {
         </tr></thead>
         <tbody>
           {corrections.map((item) => <tr key={item.id}>{columns.map((column) => <td key={column.key}>{column.render(item)}</td>)}<td><button type="button" className="sheet-view-button" onClick={() => setSheet(item)}><Eye size={13}/> 화면 보기</button></td></tr>)}
-          {corrections.length === 0 && <tr><td className="review-status-empty" colSpan={7}>{monthErrors.length ? '필터 조건에 맞는 수정 내역이 없습니다.' : `${monthLabel(selectedMonth)} 수정 내역이 없습니다.`}</td></tr>}
+          {corrections.length === 0 && <tr><td className="review-status-empty" colSpan={8}>{monthErrors.length ? '필터 조건에 맞는 수정 내역이 없습니다.' : `${monthLabel(selectedMonth)} 수정 내역이 없습니다.`}</td></tr>}
         </tbody>
       </table></div>
     </section>
@@ -116,7 +118,7 @@ export function ReviewStatusPage() {
           </div>
           <div className="sheet-meta">
             <span>검수일시<strong>{sheet.timestamp}</strong></span>
-            <span>담당 검수교사<strong>{reviewerName(sheet.reviewerId)}</strong></span>
+            <span>담당 검수교사<strong>{reviewerName(sheet.reviewerId)} · {reviewerTeam(sheet.reviewerId)}</strong></span>
             <span>수정 문항<strong>{reviewedSheet?.reviewedSide.toUpperCase()}면 {sheet.question}번 · {sheet.before} → {sheet.after}</strong></span>
           </div>
           {reviewedSheet && <ReviewedSheetView sheet={reviewedSheet}/>}
