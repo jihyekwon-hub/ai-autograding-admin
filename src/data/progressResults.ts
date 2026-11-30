@@ -43,7 +43,9 @@ export function getProgressResult(subject: string, stage: string, progress: numb
   // 진도번호마다 고유한 기본 오류율(대부분 약 0.6%, 드물게 1.5%까지)에 과목 차이와 hot spot을 더하고, 달마다 조금씩 낮아진다.
   const unit = (hash(`${subject}|${stage}|${progress}|error`) % 1000) / 1000
   const hotSpot = stageHotSpots[`${subject}|${stage}`]
-  const hot = hotSpot && hash(`${subject}|${stage}|${progress}|hot`) % 100 < hotSpot[0] ? hotSpot[1] : 0
+  const hotRoll = hash(`${subject}|${stage}|${progress}|hot`)
+  // hot spot 진도번호마다 추가 오류율을 60%~140%로 달리해 값이 고르게 같지 않게 한다.
+  const hot = hotSpot && hotRoll % 100 < hotSpot[0] ? hotSpot[1] * (0.6 + (hotRoll >>> 8) % 81 / 100) : 0
   const baseErrorRate = 0.0055 + unit ** 25 * 0.01 + (subjectErrorBias[subject] ?? 0) + hot
   daysBetween(start, end).forEach((day) => {
     const seed = hash(`${subject}|${stage}|${progress}|${day}`)
