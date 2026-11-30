@@ -1011,6 +1011,7 @@ a { color: inherit; text-decoration: none; }
 .dashboard-subject-bar span { display: flex; align-items: center; justify-content: center; color: #2e7d67; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); white-space: nowrap; }
 .dashboard-subject-bar span.segment-review { color: #5444a0; }
 .dashboard-subject-bar span.segment-center { color: #95582a; }
+.dashboard-subject-bar span.segment-filter { color: #5f6b7d; }
 .dashboard-subject-total { color: #607086; font-size: var(--font-size-sm); text-align: right; }
 .dashboard-subject-total b { color: #203149; font-weight: var(--font-weight-bold); }
 @media (max-width: 760px) {
@@ -1152,3 +1153,8 @@ a { color: inherit; text-decoration: none; }
   .dashboard-error-modal-table { overflow-x: hidden; }
 }
 .dashboard-error-modal { overflow-x: hidden; }
+
+/* 과목 처리 구성 상세: 요약 5칸(전체 + 자동확정·검수후확정·채점센터·필터링) */
+@media (min-width: 761px) {
+  .dashboard-subject-modal .dashboard-error-modal-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
