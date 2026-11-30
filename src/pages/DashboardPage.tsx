@@ -1,11 +1,11 @@
-import { AlertTriangle, ArrowRight, Building2, CheckCircle2, ChevronRight, Layers3, PencilLine, ShieldCheck, Sparkles, UserCheck, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Building2, CheckCircle2, ChevronRight, Filter, Layers3, PencilLine, ShieldCheck, Sparkles, UserCheck, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAdminData } from '../contexts/adminStore'
 import { CURRENT_MONTH, curriculumStages, monthLabel, monthOptions, progressNumbers, subjects, TODAY, type Subject } from '../data/curriculum'
 import { effectiveResult, resultLabels, stageKey, type RuleResult, type RuleSettings, type StandardsLinkState } from '../data/operationRules'
 import { ERROR_RATE_THRESHOLD, getProgressResult } from '../data/progressResults'
-import { performanceData } from '../data/performance'
+import { getFilteredShare, performanceData } from '../data/performance'
 
 const number = new Intl.NumberFormat('ko-KR')
 const percent = (value: number, base: number) => base ? value / base * 100 : 0
@@ -17,15 +17,16 @@ const monthEnd = (month: string) => {
   return last > TODAY ? TODAY : last
 }
 
-type Tone = 'total' | 'ai' | 'center' | 'auto' | 'review'
+type Tone = 'total' | 'ai' | 'center' | 'filter' | 'auto' | 'review'
 /** share: 기준 대비 비율(%), sum: 아래 두 박스의 합계 박스 여부 */
 type Kpi = { label: string; value: number; share: number; icon: LucideIcon; tone: Tone; sum?: boolean }
 type Slice = { label: string; value: number; tone: Tone }
 /** 진도번호 처리결과(기준설정 화면과 같은 값). rate는 검수배정일 때만 의미가 있다. */
 type ProgressStat = { stage: string; progress: number; route: RuleResult; total: number; review: number; corrected: number; rate: number }
 type Composition = { total: number; auto: number; review: number; center: number }
-type StageStat = Composition & { stage: string; corrected: number; rate: number; progresses: ProgressStat[] }
-type SubjectStat = Composition & { subject: Subject; corrected: number; rate: number; stages: StageStat[]; overCount: number; reviewProgresses: number }
+/** total = 처리(AI + 채점센터) 장 수, filtered = 채점 전에 걸러진 장 수(제출 = total + filtered) */
+type StageStat = Composition & { stage: string; filtered: number; corrected: number; rate: number; progresses: ProgressStat[] }
+type SubjectStat = Composition & { subject: Subject; filtered: number; corrected: number; rate: number; stages: StageStat[]; overCount: number; reviewProgresses: number }
 // 과목별 처리 구성의 표시 순서(기준설정 화면의 과목별 배정 비중과 같은 순서)
 const subjectOrder: Subject[] = ['국어', '수학', '영어', '과학'].filter((item): item is Subject => (subjects as readonly string[]).includes(item))
 
@@ -35,7 +36,7 @@ export function DashboardPage() {
   const { ruleSettings } = useAdminData()
   // 처리 구성·오류율: 저장된 배정 기준으로 과목·단계·진도번호를 한 번에 집계해 모든 영역이 같은 값을 쓴다.
   const subjectStats = useMemo(() => buildSubjectStats(ruleSettings, selectedMonth), [ruleSettings, selectedMonth])
-  const month = subjectStats.reduce((sum, item) => ({ auto: sum.auto + item.auto, review: sum.review + item.review, center: sum.center + item.center }), { auto: 0, review: 0, center: 0 })
+  const month = subjectStats.reduce((sum, item) => ({ auto: sum.auto + item.auto, review: sum.review + item.review, center: sum.center + item.center, filtered: sum.filtered + item.filtered }), { auto: 0, review: 0, center: 0, filtered: 0 })
   const [errorSubject, setErrorSubject] = useState<Subject | null>(null)
   const [compositionSubject, setCompositionSubject] = useState<Subject | null>(null)
   const errorDetail = subjectStats.find((item) => item.subject === errorSubject)
@@ -54,14 +55,15 @@ export function DashboardPage() {
   const errorOk = monthErrorRate <= ERROR_RATE_THRESHOLD
   const barMax = Math.max(ERROR_RATE_THRESHOLD * 1.6, ...subjectStats.map((item) => item.rate))
 
-  // 전체 = AI 자동채점 + 채점센터, AI 자동채점 = 자동확정 + 검수후확정
+  // 전체 = AI 자동채점 + 채점센터 + 필터링, AI 자동채점 = 자동확정 + 검수후확정
   const ai = month.auto + month.review
-  const total = ai + month.center
+  const total = ai + month.center + month.filtered
 
   const totalKpis: Kpi[] = [
     { label: '전체', value: total, share: 100, icon: Layers3, tone: 'total', sum: true },
     { label: 'AI 자동채점', value: ai, share: percent(ai, total), icon: Sparkles, tone: 'ai' },
     { label: '채점센터', value: month.center, share: percent(month.center, total), icon: Building2, tone: 'center' },
+    { label: '필터링', value: month.filtered, share: percent(month.filtered, total), icon: Filter, tone: 'filter' },
   ]
   const aiKpis: Kpi[] = [
     { label: 'AI 자동채점', value: ai, share: 100, icon: Sparkles, tone: 'ai', sum: true },
@@ -77,10 +79,10 @@ export function DashboardPage() {
     <section className="dashboard-split">
       <SplitPanel
         title="전체 처리 구성"
-        formula="전체 = AI 자동채점 + 채점센터"
+        formula="전체 = AI 자동채점 + 채점센터 + 필터링"
         kpis={totalKpis}
         centerLabel="전체"
-        slices={[{ label: 'AI 자동채점', value: ai, tone: 'ai' }, { label: '채점센터', value: month.center, tone: 'center' }]}
+        slices={[{ label: 'AI 자동채점', value: ai, tone: 'ai' }, { label: '채점센터', value: month.center, tone: 'center' }, { label: '필터링', value: month.filtered, tone: 'filter' }]}
       />
       <SplitPanel
         title="AI 자동채점 구성"
@@ -182,17 +184,20 @@ function buildSubjectStats(ruleSettings: RuleSettings, month: string): SubjectSt
       const rawTotal = progresses.reduce((sum, item) => sum + item.total, 0)
       const rawReview = routeVolume('검수후확정')
       const rawCorrected = progresses.reduce((sum, item) => sum + item.corrected, 0)
-      const total = monthRows.filter((row) => row.subject === subject && row.stage === stage).reduce((sum, row) => sum + row.total, 0)
+      // 제출량 중 필터링된 장 수를 먼저 빼고, 남은 처리량을 배정별로 나눈다.
+      const submitted = monthRows.filter((row) => row.subject === subject && row.stage === stage).reduce((sum, row) => sum + row.total, 0)
+      const filtered = Math.round(submitted * getFilteredShare(subject, stage, month))
+      const total = submitted - filtered
       const auto = rawTotal ? Math.round(total * routeVolume('자동확정') / rawTotal) : 0
       const review = rawTotal ? Math.round(total * rawReview / rawTotal) : 0
       const center = total - auto - review
       const corrected = rawReview ? Math.round(review * rawCorrected / rawReview) : 0
-      return { stage, total, auto, review, center, corrected, rate: roundRate(percent(corrected, review)), progresses }
+      return { stage, total, filtered, auto, review, center, corrected, rate: roundRate(percent(corrected, review)), progresses }
     })
-    const sum = (key: 'total' | 'auto' | 'review' | 'center' | 'corrected') => stages.reduce((value, item) => value + item[key], 0)
+    const sum = (key: 'total' | 'filtered' | 'auto' | 'review' | 'center' | 'corrected') => stages.reduce((value, item) => value + item[key], 0)
     const review = sum('review')
     const corrected = sum('corrected')
-    return { subject, total: sum('total'), auto: sum('auto'), review, center: sum('center'), corrected, rate: roundRate(percent(corrected, review)), stages, overCount, reviewProgresses }
+    return { subject, total: sum('total'), filtered: sum('filtered'), auto: sum('auto'), review, center: sum('center'), corrected, rate: roundRate(percent(corrected, review)), stages, overCount, reviewProgresses }
   })
 }
 
@@ -374,13 +379,20 @@ function CompositionDetailModal({ detail, month, onClose }: { detail: SubjectSta
   </div>
 }
 
-// 파스텔 팔레트: 자동확정=민트, 검수후확정=라벤더, 채점센터=피치, AI 자동채점=하늘, 전체=슬레이트
-const toneColors: Record<Tone, string> = { total: '#a9b4c4', ai: '#9cc2ea', center: '#f5cba7', auto: '#8fd0bd', review: '#c3b5ec' }
+// 파스텔 팔레트: 자동확정=민트, 검수후확정=라벤더, 채점센터=피치, 필터링=회색, AI 자동채점=하늘, 전체=슬레이트
+const toneColors: Record<Tone, string> = { total: '#a9b4c4', ai: '#9cc2ea', center: '#f5cba7', filter: '#cfd5de', auto: '#8fd0bd', review: '#c3b5ec' }
 
 function SplitPanel({ title, formula, kpis, centerLabel, slices }: { title: string; formula: string; kpis: Kpi[]; centerLabel: string; slices: Slice[] }) {
   const sum = slices.reduce((value, slice) => value + slice.value, 0)
-  const first = percent(slices[0].value, sum)
-  const gradient = `conic-gradient(${toneColors[slices[0].tone]} 0 ${first}%, ${toneColors[slices[1].tone]} ${first}% 100%)`
+  // 조각 수와 관계없이 누적 비율로 도넛 구간을 만든다.
+  let from = 0
+  const stops = slices.map((slice, index) => {
+    const to = index === slices.length - 1 ? 100 : from + percent(slice.value, sum)
+    const stop = `${toneColors[slice.tone]} ${from}% ${to}%`
+    from = to
+    return stop
+  })
+  const gradient = `conic-gradient(${stops.join(', ')})`
   return <article className="dashboard-split-panel">
     <header><strong>{title}</strong><small>{formula}</small></header>
     <div className="dashboard-split-body">

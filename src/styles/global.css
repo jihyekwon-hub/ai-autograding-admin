@@ -537,6 +537,7 @@ a { color: inherit; text-decoration: none; }
 .dashboard-kpi-total { --kpi-tone: #a9b4c4; --kpi-ink: #55637a; --kpi-soft: #eef0f4; }
 .dashboard-kpi-ai { --kpi-tone: #9cc2ea; --kpi-ink: #3d6c9e; --kpi-soft: #eaf3fc; }
 .dashboard-kpi-center { --kpi-tone: #f5cba7; --kpi-ink: #a0622d; --kpi-soft: #fdf2e8; }
+.dashboard-kpi-filter { --kpi-tone: #cfd5de; --kpi-ink: #5f6b7d; --kpi-soft: #f0f2f5; }
 .dashboard-kpi-auto { --kpi-tone: #8fd0bd; --kpi-ink: #2e7d67; --kpi-soft: #e9f6f2; }
 .dashboard-kpi-review { --kpi-tone: #c3b5ec; --kpi-ink: #6150a8; --kpi-soft: #f2effc; }
 .dashboard-kpi-stack .kpi-card .kpi-icon { background: var(--kpi-soft); color: var(--kpi-ink); }
