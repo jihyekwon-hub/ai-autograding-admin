@@ -92,8 +92,8 @@ export function DashboardPage() {
     </section>
     <section className="dashboard-error-card">
       <header>
-        <div><strong>오류율 모니터링</strong><span>검수후확정 중 검수교사가 AI 판정을 수정한 비율 · 기준월</span></div>
-        <em>관리 기준 {ERROR_RATE_THRESHOLD.toFixed(1)}% 이하</em>
+        <div><strong>오류율 모니터링</strong><span>검수후확정 답안 중 검수교사가 AI 판정을 수정한 답안 장수 비율 · 기준월</span></div>
+        <em>관리 기준 {ERROR_RATE_THRESHOLD.toFixed(1)}% 이하 · 답안 장수 기준</em>
       </header>
       <div className="dashboard-error-tiles">
         <div className={`dashboard-error-tile ${errorOk ? 'is-ok' : 'is-alert'}`}>
@@ -227,7 +227,7 @@ function ErrorDetailModal({ detail, month, onClose }: { detail: SubjectStat; mon
       <header>
         <div>
           <h2 id="dashboard-error-modal-title">{detail.subject} 오류율 상세 <em className={over ? 'over' : 'ok'}>{over ? '주의' : '정상'}</em></h2>
-          <p>{monthLabel(month)} · 관리 기준 {ERROR_RATE_THRESHOLD.toFixed(1)}% · 검수배정 진도번호 기준</p>
+          <p>{monthLabel(month)} · 관리 기준 {ERROR_RATE_THRESHOLD.toFixed(1)}%(답안 장수 기준) · 검수배정 진도번호 기준</p>
         </div>
         <button type="button" aria-label="닫기" onClick={onClose}><X size={18}/></button>
       </header>

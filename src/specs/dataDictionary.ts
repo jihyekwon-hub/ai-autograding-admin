@@ -15,8 +15,8 @@ export const dataDictionary: DictionaryEntry[] = [
   { category: 'Routing', code: 'CENTER', display: '채점센터', definition: '기존 채점센터 또는 별도 수동 처리 시스템으로 이관되는 경로. 기준설정 화면에서는 "채점배정"으로 표기.', status: '개발 확인 필요' },
   { category: '운영기준', code: 'CENTER_ONLY', display: '배정 미선택', definition: '진도번호에 배정을 선택하지 않은 상태. 별도 미설정 상태로 관리하지 않고 채점센터로 이관한다(샘플 데이터는 모든 진도번호에 배정 하나가 선택되어 있음).', status: '확정' },
   { category: '운영기준', code: 'completed', display: '처리결과', definition: '진도번호별로 회원 발송까지 모든 작업이 완료된 장 수. 기준설정 화면의 처리결과조회 표에서 전체 제출·자동확정·검수후확정·채점센터 수와 비율로 조회기간 기준 실시간 집계.', status: '개발 확인 필요' },
-  { category: '운영기준', code: 'errorRate', display: '오류율', definition: '검수후확정 장 수 중 검수교사가 AI 판정을 수정한 뒤 확정한 장 수의 비율(%).', status: '협의 필요' },
-  { category: '운영기준', code: 'ERROR_RATE_THRESHOLD', display: '관리 기준 3.0%', definition: '오류율이 이 값을 넘으면 주의. 대시보드 오류율 모니터링·상세 팝업의 주의 표시와 기준 초과 진도번호 수에 쓴다(화면 표시값 소수 첫째 자리로 비교).', status: '협의 필요' },
+  { category: '운영기준', code: 'errorRate', display: '오류율', definition: '검수후확정 장 수 중 검수교사가 AI 판정을 수정한 뒤 확정한 장 수의 비율(%). 답안 장수 기준이며 문항 수로 세지 않는다(수정한 문항이 있는 답안 1장 = 수정 1장).', status: '확정' },
+  { category: '운영기준', code: 'ERROR_RATE_THRESHOLD', display: '관리 기준 3.0%', definition: '답안 장수 기준 오류율이 이 값을 넘으면 주의. 대시보드 오류율 모니터링·상세 팝업의 주의 표시와 기준 초과 진도번호 수에 쓴다(화면 표시값 소수 첫째 자리로 비교).', status: '협의 필요' },
   { category: '검수 수정', code: 'modified', display: '수정 건', definition: 'AI 최초 정오답 판정과 검수교사의 최종 정오답 판정이 다른 문항.', status: '확정' },
 ]
 
