@@ -1,5 +1,5 @@
 import { curriculumStages, progressNumbers, subjects, TODAY, type Subject } from './curriculum'
-import { effectiveResult, stageKey, type RuleResult, type RuleSettings } from './operationRules'
+import { selectedResults, stageKey, type RuleResult, type RuleSettings } from './operationRules'
 import { getFilteredShare } from './performance'
 import { ERROR_RATE_THRESHOLD, getProgressResult } from './progressResults'
 
@@ -14,8 +14,8 @@ export const monthEnd = (month: string) => {
   return last > TODAY ? TODAY : last
 }
 
-/** 진도번호 처리결과(기준설정 화면과 같은 값). rate는 검수배정일 때만 의미가 있다. */
-export type ProgressStat = { stage: string; progress: number; route: RuleResult; total: number; review: number; corrected: number; rate: number }
+/** 진도번호 처리결과(기준설정 화면과 같은 값). routes = 선택한 배정(없으면 채점센터). rate는 검수배정이 있을 때만 의미가 있다. */
+export type ProgressStat = { stage: string; progress: number; routes: RuleResult[]; total: number; auto: number; review: number; center: number; corrected: number; correctedExact: number; rate: number }
 /** total = 제출 장 수 = 자동확정 + 검수후확정 + 채점센터 + 필터링(filter = 채점 전에 걸러진 장 수) */
 export type Composition = { total: number; auto: number; review: number; center: number; filter: number }
 /** corrected = 화면에 보이는 수정 장수(반올림), correctedExact = 비율 계산용 반올림 전 값 */
@@ -26,7 +26,7 @@ export const subjectOrder: Subject[] = ['국어', '수학', '영어', '과학'].
 
 // 과목·단계·진도번호 처리 구성과 오류율.
 // - 단계 장 수: 진도번호 제출량(progressResults, submissionProfile 기반)의 합. 기준설정 화면 진도번호 값과 같은 규모다.
-// - 구성: 필터링을 뺀 처리량을 저장된 배정별 진도번호 처리량 비중으로 나눈다(기준설정 배정이 바뀌면 함께 바뀜)
+// - 구성: 필터링을 뺀 처리량을 진도번호 처리결과의 배정별 비중(LP 범위로 나뉜 장 수)으로 나눈다(기준설정 배정이 바뀌면 함께 바뀜)
 // - 오류율: 검수배정 진도번호의 처리결과(progressResults)로 계산한다.
 export function buildSubjectStats(ruleSettings: RuleSettings, month: string): SubjectStat[] {
   const start = `${month}-01`
@@ -37,24 +37,25 @@ export function buildSubjectStats(ruleSettings: RuleSettings, month: string): Su
     const stages = curriculumStages[subject].map((stage): StageStat => {
       const stageSettings = ruleSettings[stageKey(subject, stage)] ?? {}
       const progresses = progressNumbers.map((progress): ProgressStat => {
-        const route = effectiveResult(stageSettings[progress])
+        const routes = selectedResults(stageSettings[progress])
         const result = getProgressResult(subject, stage, progress, stageSettings[progress], start, end)
-        const rate = route === '검수후확정' ? roundRate(percent(result.corrected, result.review)) : 0
-        if (route === '검수후확정') {
+        const hasReview = routes.includes('검수후확정')
+        const rate = hasReview ? roundRate(percent(result.corrected, result.review)) : 0
+        if (hasReview) {
           reviewProgresses += 1
           if (result.review > 0 && rate > ERROR_RATE_THRESHOLD) overCount += 1
         }
-        return { stage, progress, route, total: result.total, review: result.review, corrected: result.corrected, rate }
+        return { stage, progress, routes, total: result.total, auto: result.auto, review: result.review, center: result.center, corrected: result.corrected, correctedExact: result.correctedExact, rate }
       })
-      const routeVolume = (route: RuleResult) => progresses.filter((item) => item.route === route).reduce((sum, item) => sum + item.total, 0)
-      const rawTotal = progresses.reduce((sum, item) => sum + item.total, 0)
-      const rawReview = routeVolume('검수후확정')
-      const rawCorrected = progresses.reduce((sum, item) => sum + item.corrected, 0)
+      const volume = (key: 'total' | 'auto' | 'review') => progresses.reduce((sum, item) => sum + item[key], 0)
+      const rawTotal = volume('total')
+      const rawReview = volume('review')
+      const rawCorrected = progresses.reduce((sum, item) => sum + item.correctedExact, 0)
       // 제출량 중 필터링된 장 수를 먼저 빼고, 남은 처리량을 배정별로 나눈다.
       const submitted = rawTotal
       const filter = Math.round(submitted * getFilteredShare(subject, stage, month))
       const processed = submitted - filter
-      const auto = rawTotal ? Math.round(processed * routeVolume('자동확정') / rawTotal) : 0
+      const auto = rawTotal ? Math.round(processed * volume('auto') / rawTotal) : 0
       const review = rawTotal ? Math.round(processed * rawReview / rawTotal) : 0
       const center = processed - auto - review
       // 비율은 반올림 전 수정 장수로 계산한다(장 수가 작을 때 단계 오류율이 같은 값으로 뭉치지 않도록).

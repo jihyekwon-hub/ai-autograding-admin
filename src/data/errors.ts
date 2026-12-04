@@ -73,8 +73,8 @@ function createMonthCorrections(month: string): GradingError[] {
   const lastDay = Number(monthEnd(month).slice(8, 10))
   buildSubjectStats(initialRuleSettings, month).forEach((subjectStat) => {
     subjectStat.stages.forEach((stageStat) => {
-      const candidates = stageStat.progresses.filter((item) => item.route === '검수후확정' && item.corrected > 0)
-      const sheets = allocate(stageStat.corrected, candidates.map((item) => item.corrected))
+      const candidates = stageStat.progresses.filter((item) => item.review > 0 && item.correctedExact > 0)
+      const sheets = allocate(stageStat.corrected, candidates.map((item) => item.correctedExact))
       candidates.forEach((item, candidateIndex) => {
         for (let sheet = 0; sheet < sheets[candidateIndex]; sheet += 1) {
           const seed = hash(`${month}|${item.stage}|${item.progress}|${sheet}|${subjectStat.subject}`)

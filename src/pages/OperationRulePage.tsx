@@ -6,13 +6,13 @@ import { curriculumStages, MONTH_START, normalizeStage, progressNumbers, subject
 import {
   compressProgress,
   defaultLp,
-  effectiveResult,
   isValidRange,
   resultLabels,
   ruleResults,
   sameSetting,
+  selectedResults,
+  settingProblems,
   stageKey,
-  subjectAssignmentCounts,
   type LpRange,
   type RuleResult,
   type RuleSettings,
@@ -20,7 +20,7 @@ import {
   type StandardsLinkState,
 } from '../data/operationRules'
 import { ColumnFilter, type SortDirection } from '../components/ColumnFilter'
-import { getProgressResult, type ProgressResult } from '../data/progressResults'
+import { assignmentShares, averageMonthlyVolume, getProgressResult, type ProgressResult } from '../data/progressResults'
 import { downloadXlsx, type XlsxCell } from '../utils/xlsx'
 
 const number = new Intl.NumberFormat('ko-KR')
@@ -40,9 +40,25 @@ const pieSubjects: Subject[] = ['국어', '수학', '영어', '과학'].filter((
 // 대시보드와 같은 파스텔 색: 자동배정=민트, 검수배정=라벤더, 채점배정=피치
 const assignmentColors: Record<RuleResult, string> = { 자동확정: '#8fd0bd', 검수후확정: '#c3b5ec', 채점센터: '#f5cba7' }
 
-/** 이력에 남길 요약: 변경한 진도번호의 배정 현황 */
+/** 이력에 남길 요약: 변경한 진도번호 중 배정별로 선택된 진도번호 수(한 진도번호가 여러 배정을 가질 수 있음) */
 function stageSummary(stageSettings: StageSettings, progresses: number[]) {
-  return ruleResults.map((result) => `${resultLabels[result]} ${progresses.filter((progress) => effectiveResult(stageSettings[progress]) === result).length}`).join(' · ')
+  return ruleResults.map((result) => `${resultLabels[result]} ${progresses.filter((progress) => selectedResults(stageSettings[progress]).includes(result)).length}`).join(' · ')
+}
+
+/** 과목 전체(모든 단계)의 배정별 월평균 답안 장수: 진도번호 월평균 제출량을 LP 범위별 배정 비율로 나눈다. */
+function subjectAssignmentVolumes(settings: RuleSettings, subject: Subject) {
+  const volumes: Record<RuleResult, number> = { 자동확정: 0, 검수후확정: 0, 채점센터: 0 }
+  curriculumStages[subject].forEach((stage) => {
+    const stageSettings = settings[stageKey(subject, stage)] ?? {}
+    progressNumbers.forEach((progress) => {
+      const volume = averageMonthlyVolume(subject, stage, progress)
+      const shares = assignmentShares(subject, stage, progress, stageSettings[progress])
+      volumes.자동확정 += volume * shares.auto
+      volumes.검수후확정 += volume * shares.review
+      volumes.채점센터 += volume * (1 - shares.auto - shares.review)
+    })
+  })
+  return volumes
 }
 
 export function OperationRulePage() {
@@ -78,9 +94,9 @@ export function OperationRulePage() {
     .filter((item) => item.progresses.length > 0), [draft, ruleSettings])
   const changedCount = changedStages.reduce((sum, item) => sum + item.progresses.length, 0)
 
-  // 과목별(모든 단계) 배정 비중: 저장된 기준 기준, 네 과목을 한 번에 보여준다.
+  // 과목별(모든 단계) 배정 비중: 저장된 기준으로 나뉘는 월평균 답안 장수 비중, 네 과목을 한 번에 보여준다.
   const subjectPies = useMemo(() => pieSubjects.map((item) => {
-    const counts = subjectAssignmentCounts(ruleSettings, item)
+    const counts = subjectAssignmentVolumes(ruleSettings, item)
     const total = ruleResults.reduce((sum, result) => sum + counts[result], 0)
     const autoEnd = total ? counts.자동확정 / total * 100 : 0
     const reviewEnd = total ? (counts.자동확정 + counts.검수후확정) / total * 100 : 0
@@ -92,9 +108,8 @@ export function OperationRulePage() {
   const results = useMemo(() => progressNumbers.map((progress) => getProgressResult(subject, stage, progress, savedStage[progress], period.start, period.end)), [subject, stage, savedStage, period])
   // 표의 열 정의: 필터 값(문자열)과 정렬 값(숫자)
   const assignmentValue = (stageSettings: StageSettings, progress: number, result: RuleResult) => {
-    const setting = stageSettings[progress]
-    if (effectiveResult(setting) !== result) return '(미선택)'
-    return setting ? `${setting.lpMin}~${setting.lpMax}` : '선택'
+    const range = stageSettings[progress]?.[result]
+    return range ? `${range.lpMin}~${range.lpMax}` : '(미선택)'
   }
   const boardColumns: BoardColumn[] = [
     { key: 'progress', label: '진도번호', value: (progress) => String(progress), sortValue: (progress) => progress },
@@ -102,7 +117,7 @@ export function OperationRulePage() {
       key: result,
       label: resultLabels[result],
       value: (progress, stageSettings) => assignmentValue(stageSettings, progress, result),
-      sortValue: (progress) => effectiveResult(draftStage[progress]) === result ? (draftStage[progress]?.lpMin ?? 0) : -1,
+      sortValue: (progress) => draftStage[progress]?.[result]?.lpMin ?? -1,
     })),
     { key: 'total', label: '전체 제출', value: (progress) => number.format(results[progress - 1].total), sortValue: (progress) => results[progress - 1].total },
     { key: 'autoCount', label: '자동확정', value: (progress) => number.format(results[progress - 1].auto), sortValue: (progress) => results[progress - 1].auto },
@@ -157,17 +172,15 @@ export function OperationRulePage() {
     const header = (value: string): XlsxCell => ({ value, style: 'header' })
     const rows: XlsxCell[][] = [
       [{ value: `${subject} ${stage}단계 배정기준설정 · 처리결과조회 (조회기간 ${period.start} ~ ${period.end}${activeFilterLabels.length ? ` · 필터: ${activeFilterLabels.join(', ')}` : ''})`, style: 'title' }],
-      [header('진도번호'), header('배정기준설정'), header(''), header(''), header('처리결과조회'), ...Array.from({ length: 8 }, () => header(''))],
-      [header(''), header('배정'), header('LP 초과'), header('LP 이하'), header('전체 제출'), header('자동확정'), header('자동확정 비율'), header('검수후확정'), header('검수후확정 비율'), header('채점센터'), header('채점센터 비율'), header('오류율'), header('오류 장수')],
+      [header('진도번호'), header('배정기준설정'), ...Array.from({ length: 5 }, () => header('')), header('처리결과조회'), ...Array.from({ length: 8 }, () => header(''))],
+      [header(''), ...ruleResults.flatMap((result) => [header(`${resultLabels[result]} LP 초과`), header(`${resultLabels[result]} LP 이하`)]), header('전체 제출'), header('자동확정'), header('자동확정 비율'), header('검수후확정'), header('검수후확정 비율'), header('채점센터'), header('채점센터 비율'), header('오류율'), header('오류 장수')],
       ...visibleProgresses.map((progress): XlsxCell[] => {
         const setting = draftStage[progress]
         const item = results[progress - 1]
         const ratio = (value: number): XlsxCell => ({ value: item.total ? value / item.total : 0, style: 'percent' })
         return [
           { value: progress, style: 'body' },
-          { value: resultLabels[effectiveResult(setting)], style: 'body' },
-          { value: setting ? setting.lpMin : null, style: 'body' },
-          { value: setting ? setting.lpMax : null, style: 'body' },
+          ...ruleResults.flatMap((result): XlsxCell[] => [{ value: setting?.[result]?.lpMin ?? null, style: 'body' }, { value: setting?.[result]?.lpMax ?? null, style: 'body' }]),
           { value: item.total, style: 'body' },
           { value: item.auto, style: 'body' }, ratio(item.auto),
           { value: item.review, style: 'body' }, ratio(item.review),
@@ -180,8 +193,8 @@ export function OperationRulePage() {
     downloadXlsx(`배정기준설정_${subject}_${stage}_${period.start}_${period.end}`, {
       name: `${subject} ${stage}단계`,
       rows,
-      columnWidths: [10, 12, 10, 10, 12, 12, 13, 12, 15, 12, 13, 10, 10],
-      merges: ['A1:M1', 'A2:A3', 'B2:D2', 'E2:M2'],
+      columnWidths: [10, 15, 15, 15, 15, 15, 15, 12, 12, 13, 12, 15, 12, 13, 10, 10],
+      merges: ['A1:P1', 'A2:A3', 'B2:G2', 'H2:P2'],
       freezeRows: 3,
     })
   }
@@ -191,8 +204,15 @@ export function OperationRulePage() {
     setStage(curriculumStages[next][0])
   }
 
-  const updateProgress = (progress: number, result: RuleResult, range: LpRange) => {
-    setDraft((current) => ({ ...current, [key]: { ...(current[key] ?? {}), [progress]: { result, lpMin: range.lpMin, lpMax: range.lpMax } } }))
+  // 배정은 여러 개 선택할 수 있다. range가 없으면 그 배정을 선택 해제한다.
+  const updateAssignment = (progress: number, result: RuleResult, range: LpRange | null) => {
+    setDraft((current) => {
+      const stageSettings = current[key] ?? {}
+      const next = { ...(stageSettings[progress] ?? {}) }
+      if (range) next[result] = { lpMin: range.lpMin, lpMax: range.lpMax }
+      else delete next[result]
+      return { ...current, [key]: { ...stageSettings, [progress]: Object.keys(next).length ? next : undefined } }
+    })
     setMessage(null)
   }
 
@@ -208,7 +228,7 @@ export function OperationRulePage() {
     changedStages.forEach((item) => {
       item.progresses.forEach((progress) => {
         const setting = draft[stageKey(item.subject, item.stage)]?.[progress]
-        if (setting && !isValidRange(setting)) problems.push(`${item.subject} ${item.stage} 진도 ${progress}: LP는 0~100 정수, 초과값 < 이하값`)
+        settingProblems(setting).forEach((problem) => problems.push(`${item.subject} ${item.stage} 진도 ${progress}: ${problem}`))
       })
     })
     if (problems.length) {
@@ -252,7 +272,7 @@ export function OperationRulePage() {
         <label>단계<select value={stage} onChange={(event) => setStage(event.target.value)}>{curriculumStages[subject].map((item) => <option key={item}>{item}</option>)}</select></label>
         <div className="operation-subject-pies" aria-label="과목별 배정 비중">
           <div className="operation-subject-pies-head">
-            <strong>과목별 배정 비중 <small>(진도번호 수)</small></strong>
+            <strong>과목별 배정 비중 <small>(월평균 답안 장수)</small></strong>
             <small>저장된 기준 · 전체 단계</small>
             <ul>
               {ruleResults.map((result) => <li key={result}><i style={{ background: assignmentColors[result] }} />{resultLabels[result]}</li>)}
@@ -281,7 +301,7 @@ export function OperationRulePage() {
                     <span className="assign-filter-count">진도번호 {visibleProgresses.length}개{activeFilterLabels.length ? ` · 필터: ${activeFilterLabels.join(', ')}` : ''}</span>
                     {filterActive && <button type="button" className="board-filter-reset" onClick={resetFilters}><RotateCcw size={12} /> 필터 초기화</button>}
                   </div>
-                  <small>배정 하나를 선택하고 LP 범위를 입력합니다(왼쪽 값 초과 ~ 오른쪽 값 이하). 배정이 없는 진도번호는 채점센터로 이관됩니다.</small>
+                  <small>배정을 여러 개 선택하고 배정마다 LP 범위를 입력합니다(왼쪽 값 초과 ~ 오른쪽 값 이하, 배정끼리 겹치지 않게). 어느 범위에도 들지 않는 답안과 배정이 없는 진도번호는 채점센터로 이관됩니다.</small>
                 </th>
                 <th colSpan={5} className="result-part board-title part-first part-last">
                   <div className="board-title-result">
@@ -318,22 +338,23 @@ export function OperationRulePage() {
               {visibleProgresses.map((progress) => {
                 const setting = draftStage[progress]
                 const changed = !sameSetting(setting, savedStage[progress])
-                const selectedResult = effectiveResult(setting)
-                const invalid = !!setting && !isValidRange(setting)
+                const problems = settingProblems(setting)
+                const invalid = problems.length > 0
                 const item = results[progress - 1]
                 return (
-                  <tr key={progress} className={`${changed ? 'is-changed' : ''} ${invalid ? 'has-error' : ''}`}>
+                  <tr key={progress} className={`${changed ? 'is-changed' : ''} ${invalid ? 'has-error' : ''}`} title={invalid ? problems.join(' / ') : undefined}>
                     <td className="assign-part part-first progress-cell"><b>{progress}</b>{changed && <span className="changed-dot" title="저장 전 변경" />}</td>
                     {ruleResults.map((result) => {
-                      const selected = selectedResult === result
-                      const range: LpRange = selected && setting ? setting : defaultLp[result]
+                      const range = setting?.[result]
+                      const selected = !!range
+                      const rangeInvalid = invalid && !!range && (!isValidRange(range) || problems.some((problem) => problem.includes(resultLabels[result])))
                       return (
                         <td key={result} className={`assign-part assign-cell ${selected ? 'is-selected' : ''} ${result === '채점센터' ? 'part-last' : ''}`}>
-                          <input type="radio" name={`assign-${progress}`} checked={selected} aria-label={`진도 ${progress} ${resultLabels[result]}`} onChange={() => updateProgress(progress, result, setting?.result === result ? setting : defaultLp[result])} />
+                          <input type="checkbox" checked={selected} aria-label={`진도 ${progress} ${resultLabels[result]}`} onChange={(event) => updateAssignment(progress, result, event.target.checked ? defaultLp[result] : null)} />
                           <span className="assign-range">
-                            <input className={`assign-lp ${selected && invalid ? 'invalid' : ''}`} type="number" min="0" max="100" disabled={!selected} aria-label={`진도 ${progress} ${resultLabels[result]} LP 초과값`} value={selected ? range.lpMin : ''} onChange={(event) => updateProgress(progress, result, { ...range, lpMin: Number(event.target.value) })} />
+                            <input className={`assign-lp ${selected && rangeInvalid ? 'invalid' : ''}`} type="number" min="0" max="100" disabled={!selected} aria-label={`진도 ${progress} ${resultLabels[result]} LP 초과값`} value={range ? range.lpMin : ''} onChange={(event) => range && updateAssignment(progress, result, { ...range, lpMin: Number(event.target.value) })} />
                             <em>~</em>
-                            <input className={`assign-lp ${selected && invalid ? 'invalid' : ''}`} type="number" min="0" max="100" disabled={!selected} aria-label={`진도 ${progress} ${resultLabels[result]} LP 이하값`} value={selected ? range.lpMax : ''} onChange={(event) => updateProgress(progress, result, { ...range, lpMax: Number(event.target.value) })} />
+                            <input className={`assign-lp ${selected && rangeInvalid ? 'invalid' : ''}`} type="number" min="0" max="100" disabled={!selected} aria-label={`진도 ${progress} ${resultLabels[result]} LP 이하값`} value={range ? range.lpMax : ''} onChange={(event) => range && updateAssignment(progress, result, { ...range, lpMax: Number(event.target.value) })} />
                           </span>
                         </td>
                       )
