@@ -11,10 +11,10 @@ import { effectiveResult, type ProgressSetting } from './operationRules'
 export const ERROR_RATE_THRESHOLD = 1
 
 // 오류율 예시 차이: 대부분 진도번호는 관리 기준(1%) 아래이고, 국어 일부 단계의 특정 진도번호(hot spot)가
-// 기준을 조금 넘는다. 과목 오류율은 국어가 가장 높지만(약 0.9%) 관리 기준 이하다.
+// 기준을 넘고, 그 영향으로 국어 과목 오류율(약 1.1%)만 관리 기준을 조금 넘는다.
 const subjectErrorBias: Record<string, number> = { 국어: 0.0015, 과학: 0.0008, 영어: 0.0006, 수학: 0 }
 /** 단계별 [오류가 높은 진도번호 비율(%), 추가 오류율] */
-const stageHotSpots: Record<string, [number, number]> = { '국어|2A': [35, 0.012], '국어|A1': [30, 0.011], '국어|B1': [20, 0.01] }
+const stageHotSpots: Record<string, [number, number]> = { '국어|2A': [35, 0.024], '국어|A1': [30, 0.022], '국어|B1': [20, 0.02] }
 
 export type ProgressResult = { total: number; auto: number; review: number; center: number; corrected: number }
 
