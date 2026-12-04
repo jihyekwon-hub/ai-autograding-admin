@@ -25,8 +25,9 @@ type Slice = { label: string; value: number; tone: Tone }
 type ProgressStat = { stage: string; progress: number; route: RuleResult; total: number; review: number; corrected: number; rate: number }
 /** total = 제출 장 수 = 자동확정 + 검수후확정 + 채점센터 + 필터링(filter = 채점 전에 걸러진 장 수) */
 type Composition = { total: number; auto: number; review: number; center: number; filter: number }
-type StageStat = Composition & { stage: string; corrected: number; rate: number; progresses: ProgressStat[] }
-type SubjectStat = Composition & { subject: Subject; corrected: number; rate: number; stages: StageStat[]; overCount: number; reviewProgresses: number }
+/** corrected = 화면에 보이는 수정 장수(반올림), correctedExact = 비율 계산용 반올림 전 값 */
+type StageStat = Composition & { stage: string; corrected: number; correctedExact: number; rate: number; progresses: ProgressStat[] }
+type SubjectStat = Composition & { subject: Subject; corrected: number; correctedExact: number; rate: number; stages: StageStat[]; overCount: number; reviewProgresses: number }
 // 과목별 처리 구성의 표시 순서(기준설정 화면의 과목별 배정 비중과 같은 순서)
 const subjectOrder: Subject[] = ['국어', '수학', '영어', '과학'].filter((item): item is Subject => (subjects as readonly string[]).includes(item))
 
@@ -44,8 +45,9 @@ export function DashboardPage() {
 
   // 오류율 = 검수후확정 중 검수교사가 수정한 장 수 / 검수후확정 × 100
   const monthCorrected = subjectStats.reduce((sum, item) => sum + item.corrected, 0)
+  const monthCorrectedExact = subjectStats.reduce((sum, item) => sum + item.correctedExact, 0)
   const monthReview = month.review
-  const monthErrorRate = roundRate(percent(monthCorrected, monthReview))
+  const monthErrorRate = roundRate(percent(monthCorrectedExact, monthReview))
   const worstSubject = subjectStats.reduce((worst, item) => item.rate > worst.rate ? item : worst, subjectStats[0])
   // 기준 초과 진도번호: 저장된 기준이 검수배정인 진도번호 중 기준월 오류율이 관리 기준을 넘는 수
   const overThreshold = {
@@ -191,13 +193,16 @@ function buildSubjectStats(ruleSettings: RuleSettings, month: string): SubjectSt
       const auto = rawTotal ? Math.round(processed * routeVolume('자동확정') / rawTotal) : 0
       const review = rawTotal ? Math.round(processed * rawReview / rawTotal) : 0
       const center = processed - auto - review
-      const corrected = rawReview ? Math.round(review * rawCorrected / rawReview) : 0
-      return { stage, total: submitted, filter, auto, review, center, corrected, rate: roundRate(percent(corrected, review)), progresses }
+      // 비율은 반올림 전 수정 장수로 계산한다(장 수가 작을 때 단계 오류율이 같은 값으로 뭉치지 않도록).
+      const correctedExact = rawReview ? review * rawCorrected / rawReview : 0
+      const corrected = Math.round(correctedExact)
+      return { stage, total: submitted, filter, auto, review, center, corrected, correctedExact, rate: roundRate(percent(correctedExact, review)), progresses }
     })
-    const sum = (key: 'total' | 'filter' | 'auto' | 'review' | 'center' | 'corrected') => stages.reduce((value, item) => value + item[key], 0)
+    const sum = (key: 'total' | 'filter' | 'auto' | 'review' | 'center' | 'corrected' | 'correctedExact') => stages.reduce((value, item) => value + item[key], 0)
     const review = sum('review')
     const corrected = sum('corrected')
-    return { subject, total: sum('total'), filter: sum('filter'), auto: sum('auto'), review, center: sum('center'), corrected, rate: roundRate(percent(corrected, review)), stages, overCount, reviewProgresses }
+    const correctedExact = sum('correctedExact')
+    return { subject, total: sum('total'), filter: sum('filter'), auto: sum('auto'), review, center: sum('center'), corrected, correctedExact, rate: roundRate(percent(correctedExact, review)), stages, overCount, reviewProgresses }
   })
 }
 
@@ -252,7 +257,7 @@ function ErrorDetailModal({ detail, month, onClose }: { detail: SubjectStat; mon
               <i className={stageOver ? 'over' : ''} style={{ width: `${item.rate / stageMax * 100}%` }}/>
               <b style={{ left: `${ERROR_RATE_THRESHOLD / stageMax * 100}%` }}/>
             </div>
-            <span className={`dashboard-error-value ${stageOver ? 'over' : ''}`}>수정 {number.format(item.corrected)}장 · <b>{item.rate.toFixed(1)}%</b></span>
+            <span className={`dashboard-error-value ${stageOver ? 'over' : ''}`}>{item.review ? <>수정 {number.format(item.corrected)}장 · <b>{item.rate.toFixed(1)}%</b></> : '검수배정 없음'}</span>
           </button>
         })}
       </section>
