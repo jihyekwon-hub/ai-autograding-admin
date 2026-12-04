@@ -190,11 +190,10 @@ a { color: inherit; text-decoration: none; }
 /* 배정기준설정과 처리결과조회 사이: 같은 표 안에서 굵은 세로선 하나로만 구분 */
 .rule-board-table .result-part.part-first { border-left: 2px solid #b8c6d8; }
 .board-title-result { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
-.rule-period { display: flex; align-items: center; gap: 6px; color: #6c788a; }
-.rule-period input { width: 118px; height: 30px; padding: 0 7px; border: 1px solid #d5dde8; border-radius: 5px; background: #fff; color: #2b3a4f; font: inherit; font-size: var(--font-size-sm); }
-.rule-period button { height: 30px; display: inline-flex; align-items: center; gap: 4px; padding: 0 11px; border: 0; border-radius: 5px; background: #183354; color: #fff; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; }
+.rule-period { display: flex; align-items: center; gap: 8px; color: #536176; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); white-space: nowrap; }
+.rule-period select { height: 30px; min-width: 130px; padding: 0 10px; border: 1px solid #cfd8e4; border-radius: 6px; outline: none; background: #fff; color: #2b3a4f; font: inherit; font-weight: var(--font-weight-regular); cursor: pointer; }
+.rule-period select:focus { border-color: #5488c5; box-shadow: 0 0 0 2px rgba(84,136,197,.15); }
 .rule-board-table th.board-title small.rule-period-note { text-align: right; }
-.rule-board-table th.board-title small.rule-period-note.error { color: #b04545; font-weight: var(--font-weight-semibold); }
 .rule-board-table td { height: 44px; padding: 0 8px; border-right: 1px solid #e6ebf1; border-bottom: 1px solid #e6ebf1; background: #fff; color: #4c5a6e; font-size: var(--font-size-sm); white-space: nowrap; vertical-align: middle; }
 .rule-board-table td.progress-cell { width: 78px; text-align: center; }
 .rule-board-table td.progress-cell b { color: #2a3a50; font-size: var(--font-size-base); }

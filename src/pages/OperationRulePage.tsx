@@ -1,8 +1,9 @@
-import { AlertTriangle, CalendarDays, Check, Download, RotateCcw, Save, Search, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Check, Download, RotateCcw, Save, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useAdminData } from '../contexts/adminStore'
-import { curriculumStages, MONTH_START, normalizeStage, progressNumbers, subjects, TODAY, type Subject } from '../data/curriculum'
+import { CURRENT_MONTH, curriculumStages, monthLabel, monthOptions, normalizeStage, progressNumbers, subjects, TODAY, type Subject } from '../data/curriculum'
+import { monthEnd } from '../data/dashboardStats'
 import {
   compressProgress,
   defaultLp,
@@ -25,8 +26,6 @@ import { downloadXlsx, type XlsxCell } from '../utils/xlsx'
 
 const number = new Intl.NumberFormat('ko-KR')
 const emptyStage: StageSettings = {}
-type Period = { start: string; end: string }
-const initialPeriod: Period = { start: MONTH_START, end: TODAY }
 type ChangedStage = { subject: Subject; stage: string; progresses: number[] }
 
 type BoardColumnKey = 'progress' | RuleResult | 'total' | 'autoCount' | 'reviewCount' | 'centerCount' | 'errorRate'
@@ -66,15 +65,15 @@ export function OperationRulePage() {
   // 대시보드 오류율 상세 등에서 이동하면 과목·단계·조회기간·정렬을 넘겨받는다.
   const linkState = useLocation().state as StandardsLinkState | null
   const link = linkState && (subjects as readonly string[]).includes(linkState.subject) ? linkState : null
-  const linkPeriod = link?.period ?? initialPeriod
+  // 처리결과는 대시보드와 같은 기준월 단위로 조회한다(대시보드에서 이동하면 그 기준월).
+  const linkMonth = link?.period && monthOptions.includes(link.period.start.slice(0, 7)) ? link.period.start.slice(0, 7) : CURRENT_MONTH
   const [subject, setSubject] = useState<Subject>(link?.subject ?? '수학')
   const [stage, setStage] = useState(link ? normalizeStage(link.subject, link.stage) : 'A')
   const [draft, setDraft] = useState<RuleSettings>(ruleSettings)
-  const [message, setMessage] = useState<{ tone: 'error' | 'success' | 'info'; text: string } | null>(link?.from ? { tone: 'info', text: `${link.from}에서 이동: ${link.subject} ${normalizeStage(link.subject, link.stage)} · ${linkPeriod.start} ~ ${linkPeriod.end}${link.sortKey === 'errorRate' ? ' · 오류율 높은 순' : link.sortKey === 'total' ? ' · 전체 제출 많은 순' : ''}` } : null)
+  const [message, setMessage] = useState<{ tone: 'error' | 'success' | 'info'; text: string } | null>(link?.from ? { tone: 'info', text: `${link.from}에서 이동: ${link.subject} ${normalizeStage(link.subject, link.stage)} · ${monthLabel(linkMonth)}${link.sortKey === 'errorRate' ? ' · 오류율 높은 순' : link.sortKey === 'total' ? ' · 전체 제출 많은 순' : ''}` } : null)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [periodDraft, setPeriodDraft] = useState<Period>(linkPeriod)
-  const [period, setPeriod] = useState<Period>(linkPeriod)
-  const [periodError, setPeriodError] = useState('')
+  const [selectedMonth, setSelectedMonth] = useState(linkMonth)
+  const period = useMemo(() => ({ start: `${selectedMonth}-01`, end: monthEnd(selectedMonth) }), [selectedMonth])
   // 엑셀 자동필터처럼 표의 모든 열에서 필터·정렬(배정기준설정·처리결과조회 공통 행)
   const [columnFilters, setColumnFilters] = useState<Partial<Record<BoardColumnKey, string[] | null>>>({})
   const [boardSort, setBoardSort] = useState<{ key: BoardColumnKey; direction: SortDirection } | null>(link?.sortKey ? { key: link.sortKey, direction: 'desc' } : null)
@@ -171,7 +170,7 @@ export function OperationRulePage() {
   const downloadExcel = () => {
     const header = (value: string): XlsxCell => ({ value, style: 'header' })
     const rows: XlsxCell[][] = [
-      [{ value: `${subject} ${stage}단계 배정기준설정 · 처리결과조회 (조회기간 ${period.start} ~ ${period.end}${activeFilterLabels.length ? ` · 필터: ${activeFilterLabels.join(', ')}` : ''})`, style: 'title' }],
+      [{ value: `${subject} ${stage}단계 배정기준설정 · 처리결과조회 (기준월 ${monthLabel(selectedMonth)} · ${period.start} ~ ${period.end}${activeFilterLabels.length ? ` · 필터: ${activeFilterLabels.join(', ')}` : ''})`, style: 'title' }],
       [header('진도번호'), header('배정기준설정'), ...Array.from({ length: 5 }, () => header('')), header('처리결과조회'), ...Array.from({ length: 8 }, () => header(''))],
       [header(''), ...ruleResults.flatMap((result) => [header(`${resultLabels[result]} LP 초과`), header(`${resultLabels[result]} LP 이하`)]), header('전체 제출'), header('자동확정'), header('자동확정 비율'), header('검수후확정'), header('검수후확정 비율'), header('채점센터'), header('채점센터 비율'), header('오류율'), header('오류 장수')],
       ...visibleProgresses.map((progress): XlsxCell[] => {
@@ -190,7 +189,7 @@ export function OperationRulePage() {
         ]
       }),
     ]
-    downloadXlsx(`배정기준설정_${subject}_${stage}_${period.start}_${period.end}`, {
+    downloadXlsx(`배정기준설정_${subject}_${stage}_${selectedMonth}`, {
       name: `${subject} ${stage}단계`,
       rows,
       columnWidths: [10, 15, 15, 15, 15, 15, 15, 12, 12, 13, 12, 15, 12, 13, 10, 10],
@@ -214,12 +213,6 @@ export function OperationRulePage() {
       return { ...current, [key]: { ...stageSettings, [progress]: Object.keys(next).length ? next : undefined } }
     })
     setMessage(null)
-  }
-
-  const applyPeriod = () => {
-    if (!periodDraft.start || !periodDraft.end || periodDraft.start > periodDraft.end) { setPeriodError('시작일은 종료일보다 늦을 수 없습니다.'); return }
-    setPeriodError('')
-    setPeriod({ ...periodDraft })
   }
 
   const requestSave = () => {
@@ -306,17 +299,9 @@ export function OperationRulePage() {
                 <th colSpan={5} className="result-part board-title part-first part-last">
                   <div className="board-title-result">
                     <strong>처리결과조회</strong>
-                    <div className="rule-period">
-                      <CalendarDays size={14} />
-                      <input type="date" aria-label="처리결과 조회 시작일" value={periodDraft.start} max={TODAY} onChange={(event) => setPeriodDraft({ ...periodDraft, start: event.target.value })} />
-                      <span>~</span>
-                      <input type="date" aria-label="처리결과 조회 종료일" value={periodDraft.end} min={periodDraft.start} max={TODAY} onChange={(event) => setPeriodDraft({ ...periodDraft, end: event.target.value })} />
-                      <button type="button" onClick={applyPeriod}><Search size={13} /> 조회</button>
-                    </div>
+                    <label className="rule-period">기준월<select value={selectedMonth} aria-label="처리결과 기준월" onChange={(event) => setSelectedMonth(event.target.value)}>{monthOptions.map((item) => <option key={item} value={item}>{monthLabel(item)}</option>)}</select></label>
                   </div>
-                  {periodError
-                    ? <small className="rule-period-note error">{periodError}</small>
-                    : <small className="rule-period-note">{period.start} ~ {period.end} · 전체 {number.format(totals.total)}장 · 오류율 {rate(totals.corrected, totals.review)}</small>}
+                  <small className="rule-period-note">{period.start} ~ {period.end} · 전체 {number.format(totals.total)}장 · 오류율 {rate(totals.corrected, totals.review)}</small>
                 </th>
               </tr>
               <tr className="board-group-row">
