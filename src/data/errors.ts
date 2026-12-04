@@ -1,5 +1,6 @@
-import { reviewDetails } from './reviewPerformance'
-import { MONTH_START, TODAY } from './curriculum'
+import { CURRENT_MONTH, type Subject } from './curriculum'
+import { buildSubjectStats, monthEnd } from './dashboardStats'
+import { initialRuleSettings } from './operationRules'
 import { initialReviewers, type ReviewerSubject } from './reviewers'
 
 export type ErrorType = '글자 오인식' | '숫자 자리수 오류' | 'LP 낮음' | '특정 장 반복 오류' | '기타'
@@ -29,81 +30,95 @@ const typeDetails: Record<ErrorType, string> = {
   '기타': '답안 형식 또는 예외 케이스를 운영기준에 맞게 수정',
 }
 
-const normalizedReviewErrors: GradingError[] = reviewDetails
-  .filter((detail) => detail.corrected)
-  .map((detail, index) => {
-    const reviewer = initialReviewers.find((item) => item.id === detail.reviewerId) ?? initialReviewers[0]
-    const normalizedType: ErrorType = detail.errorType === '판정 불일치' ? '특정 장 반복 오류' : detail.errorType
-    return {
-      id: `ERR${String(index + 1).padStart(3, '0')}`,
-      timestamp: detail.timestamp,
-      reviewerId: detail.reviewerId,
-      subject: reviewer.subject,
-      stage: reviewer.stage,
-      progress: reviewer.progressFrom + (index % Math.max(1, reviewer.progressTo - reviewer.progressFrom + 1)),
-      question: detail.question,
-      page: detail.page,
-      type: normalizedType,
-      before: detail.before,
-      after: detail.after,
-      detail: typeDetails[normalizedType],
-      status: '수정완료',
-    }
-  })
-
-const additionalErrors: GradingError[] = [
-  { id: 'ERR101', timestamp: '2026-11-15 17:48', reviewerId: 'TCH003', subject: '국어', stage: '2A', progress: 66, question: 8, page: 72, type: '특정 장 반복 오류', before: '오답', after: '정답', detail: typeDetails['특정 장 반복 오류'], status: '수정완료' },
-  { id: 'ERR102', timestamp: '2026-11-15 16:32', reviewerId: 'TCH005', subject: '영어', stage: '2A', progress: 48, question: 1, page: 65, type: '글자 오인식', before: '오답', after: '정답', detail: typeDetails['글자 오인식'], status: '수정완료' },
-  { id: 'ERR103', timestamp: '2026-11-14 18:21', reviewerId: 'TCH001', subject: '수학', stage: 'A', progress: 24, question: 3, page: 78, type: '글자 오인식', before: '오답', after: '정답', detail: typeDetails['글자 오인식'], status: '수정완료' },
-  { id: 'ERR104', timestamp: '2026-11-14 17:09', reviewerId: 'TCH002', subject: '수학', stage: 'A', progress: 45, question: 5, page: 76, type: '숫자 자리수 오류', before: '정답', after: '오답', detail: typeDetails['숫자 자리수 오류'], status: '수정완료' },
-  { id: 'ERR105', timestamp: '2026-11-13 16:57', reviewerId: 'TCH004', subject: '과학', stage: 'A', progress: 82, question: 2, page: 69, type: 'LP 낮음', before: '오답', after: '정답', detail: typeDetails['LP 낮음'], status: '수정완료' },
-  { id: 'ERR106', timestamp: '2026-11-12 15:44', reviewerId: 'TCH001', subject: '수학', stage: 'B', progress: 58, question: 7, page: 78, type: '특정 장 반복 오류', before: '오답', after: '정답', detail: typeDetails['특정 장 반복 오류'], status: '검토중' },
-  { id: 'ERR107', timestamp: '2026-11-11 14:38', reviewerId: 'TCH002', subject: '영어', stage: '3A', progress: 18, question: 4, page: 60, type: '숫자 자리수 오류', before: '정답', after: '오답', detail: typeDetails['숫자 자리수 오류'], status: '수정완료' },
-  { id: 'ERR108', timestamp: '2026-11-10 13:20', reviewerId: 'TCH003', subject: '과학', stage: '2A', progress: 25, question: 6, page: 72, type: '기타', before: '오답', after: '정답', detail: typeDetails['기타'], status: '검토중' },
-  { id: 'ERR109', timestamp: '2026-11-09 16:40', reviewerId: 'TCH005', subject: '영어', stage: '2A', progress: 64, question: 4, page: 65, type: '글자 오인식', before: '오답', after: '정답', detail: typeDetails['글자 오인식'], status: '수정완료' },
-  { id: 'ERR110', timestamp: '2026-11-08 17:14', reviewerId: 'TCH004', subject: '과학', stage: 'A', progress: 92, question: 9, page: 69, type: '특정 장 반복 오류', before: '정답', after: '오답', detail: typeDetails['특정 장 반복 오류'], status: '수정완료' },
-]
-
 const errorTypes: ErrorType[] = ['글자 오인식', '숫자 자리수 오류', 'LP 낮음', '특정 장 반복 오류', '기타']
 
-// 기준월 조회용: 기준일이 속한 해 1월 ~ 지난달까지 달마다 9~14건(검수교사 담당 범위 안에서 seed로 생성)
-function createPastErrors(): GradingError[] {
-  const year = Number(TODAY.slice(0, 4))
-  const lastMonth = Number(MONTH_START.slice(5, 7)) - 1
-  const rows: GradingError[] = []
-  for (let month = 1; month <= lastMonth; month += 1) {
-    const count = 9 + (month * 7) % 6
-    const days = new Date(Date.UTC(year, month, 0)).getUTCDate()
-    for (let index = 0; index < count; index += 1) {
-      const seed = month * 97 + index * 31
-      const reviewer = initialReviewers[(month + index) % initialReviewers.length]
-      const type = errorTypes[seed % errorTypes.length]
-      const day = 1 + Math.floor((index + 0.5) * days / count)
-      const hour = 9 + seed % 9
-      const minute = (seed * 7) % 60
-      const toCorrect = seed % 3 !== 0
-      rows.push({
-        id: `ERR${year}${String(month).padStart(2, '0')}${String(index + 1).padStart(2, '0')}`,
-        timestamp: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')} ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
-        reviewerId: reviewer.id,
-        subject: reviewer.subject,
-        stage: reviewer.stage,
-        progress: reviewer.progressFrom + seed % (reviewer.progressTo - reviewer.progressFrom + 1),
-        question: 1 + seed % 10,
-        page: 60 + seed % 40,
-        type,
-        before: toCorrect ? '오답' : '정답',
-        after: toCorrect ? '정답' : '오답',
-        detail: typeDetails[type],
-        status: '수정완료',
-      })
-    }
+function hash(text: string) {
+  let value = 2166136261
+  for (let index = 0; index < text.length; index += 1) {
+    value ^= text.charCodeAt(index)
+    value = Math.imul(value, 16777619)
   }
-  return rows
+  return value >>> 0
 }
 
-export const gradingErrors: GradingError[] = [...normalizedReviewErrors, ...additionalErrors, ...createPastErrors()]
-  .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+const pad = (value: number) => String(value).padStart(2, '0')
+
+// 진도번호를 담당 범위에 포함한 검수교사(없으면 같은 과목 교사, 그래도 없으면 첫 교사)
+function reviewersFor(subject: Subject, stage: string, progress: number) {
+  const exact = initialReviewers.filter((reviewer) => reviewer.ranges.some((range) => range.subject === subject && range.stage === stage && progress >= range.progressFrom && progress <= range.progressTo))
+  if (exact.length) return exact
+  const sameSubject = initialReviewers.filter((reviewer) => reviewer.subject === subject || reviewer.ranges.some((range) => range.subject === subject))
+  return sameSubject.length ? sameSubject : initialReviewers.slice(0, 1)
+}
+
+// n장을 진도번호별 수정 장수 비중으로 나눈다(최대 나머지 방식).
+function allocate(total: number, weights: number[]) {
+  const sum = weights.reduce((value, weight) => value + weight, 0)
+  if (!sum || !total) return weights.map(() => 0)
+  const raw = weights.map((weight) => total * weight / sum)
+  const counts = raw.map(Math.floor)
+  const order = raw.map((value, index) => ({ index, rest: value - Math.floor(value) })).sort((a, b) => b.rest - a.rest)
+  const remaining = total - counts.reduce((value, count) => value + count, 0)
+  for (let k = 0; k < remaining; k += 1) counts[order[k].index] += 1
+  return counts
+}
+
+/**
+ * 기준월 수정 내역(문항 단위) mock.
+ * 대시보드 오류율의 단계별 수정 장수(초기 배정기준 기준)만큼 답안을 만들고, 답안마다 수정 문항 1~2개를 둔다.
+ * 그래서 수정 내역 건수(문항) ≥ 대시보드 수정 장수(답안)이고, 과목·단계·진도번호 분포도 대시보드와 같다.
+ */
+function createMonthCorrections(month: string): GradingError[] {
+  const rows: GradingError[] = []
+  const lastDay = Number(monthEnd(month).slice(8, 10))
+  buildSubjectStats(initialRuleSettings, month).forEach((subjectStat) => {
+    subjectStat.stages.forEach((stageStat) => {
+      const candidates = stageStat.progresses.filter((item) => item.route === '검수후확정' && item.corrected > 0)
+      const sheets = allocate(stageStat.corrected, candidates.map((item) => item.corrected))
+      candidates.forEach((item, candidateIndex) => {
+        for (let sheet = 0; sheet < sheets[candidateIndex]; sheet += 1) {
+          const seed = hash(`${month}|${item.stage}|${item.progress}|${sheet}|${subjectStat.subject}`)
+          const reviewers = reviewersFor(subjectStat.subject, item.stage, item.progress)
+          const reviewer = reviewers[seed % reviewers.length]
+          const timestamp = `${month}-${pad(1 + seed % lastDay)} ${pad(9 + (seed >>> 5) % 9)}:${pad((seed >>> 9) % 60)}`
+          const page = 60 + (seed >>> 13) % 40
+          // 답안 5장 중 1장꼴로 한 답안에서 2문항을 수정한다.
+          const questionCount = (seed >>> 17) % 5 === 0 ? 2 : 1
+          const firstQuestion = 1 + (seed >>> 3) % 10
+          for (let q = 0; q < questionCount; q += 1) {
+            const qSeed = seed + q * 7
+            const type = errorTypes[qSeed % errorTypes.length]
+            const toCorrect = qSeed % 3 !== 0
+            rows.push({
+              id: `ERR${month.replace('-', '')}${String(rows.length + 1).padStart(3, '0')}`,
+              timestamp,
+              reviewerId: reviewer.id,
+              subject: subjectStat.subject,
+              stage: item.stage,
+              progress: item.progress,
+              question: 1 + (firstQuestion - 1 + q * 3) % 10,
+              page,
+              type,
+              before: toCorrect ? '오답' : '정답',
+              after: toCorrect ? '정답' : '오답',
+              detail: typeDetails[type],
+              status: '수정완료',
+            })
+          }
+        }
+      })
+    })
+  })
+  return rows.sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+}
+
+const monthCache = new Map<string, GradingError[]>()
+
+/** 기준월의 수정 내역(최신순). 처음 조회할 때 만들어 캐시한다. */
+export function getMonthCorrections(month: string) {
+  if (!monthCache.has(month)) monthCache.set(month, month <= CURRENT_MONTH ? createMonthCorrections(month) : [])
+  return monthCache.get(month)!
+}
 
 export function createErrorFromCorrection(error: Omit<GradingError, 'id' | 'timestamp'>): GradingError {
   return { ...error, id: `ERR${Date.now()}`, timestamp: new Date().toISOString().slice(0, 16).replace('T', ' ') }
