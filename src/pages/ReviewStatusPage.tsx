@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { ColumnFilter, type SortDirection } from '../components/ColumnFilter'
 import { useReviewers } from '../contexts/reviewerStore'
 import { CURRENT_MONTH, monthLabel, monthOptions } from '../data/curriculum'
-import { gradingErrors, type GradingError } from '../data/errors'
+import { getMonthCorrections, type GradingError } from '../data/errors'
 import { createReviewedSheet } from '../data/worksheets'
 import { ReviewedSheetView } from '../components/ReviewedWorksheetView'
 
@@ -17,7 +17,7 @@ export function ReviewStatusPage() {
   const [sheet, setSheet] = useState<GradingError | null>(null)
   // 기준월 단위로 조회한다(목록이 계속 쌓이지 않도록). 기본값은 기준일이 속한 달.
   const [selectedMonth, setSelectedMonth] = useState(CURRENT_MONTH)
-  const monthErrors = useMemo(() => gradingErrors.filter((item) => item.timestamp.startsWith(selectedMonth)), [selectedMonth])
+  const monthErrors = useMemo(() => getMonthCorrections(selectedMonth), [selectedMonth])
   // 열별 필터(null = 전체)와 정렬: 엑셀 자동필터처럼 표 머리글에서 설정한다.
   const [filters, setFilters] = useState<Partial<Record<ColumnKey, string[] | null>>>({})
   const [sort, setSort] = useState<{ key: ColumnKey; direction: SortDirection } | null>(null)
