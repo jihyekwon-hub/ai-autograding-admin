@@ -9,8 +9,8 @@ export const curriculumStages: Record<Subject, readonly string[]> = {
 }
 
 export const progressNumbers = Array.from({ length: 200 }, (_, index) => index + 1)
-export const TODAY = '2026-11-16'
-export const MONTH_START = '2026-11-01'
+export const TODAY = '2026-12-04'
+export const MONTH_START = `${TODAY.slice(0, 7)}-01`
 /** 기준일이 속한 달(YYYY-MM) */
 export const CURRENT_MONTH = TODAY.slice(0, 7)
 /** 기준월 선택지: 기준일이 속한 해의 1월 ~ 기준일이 속한 달 */
