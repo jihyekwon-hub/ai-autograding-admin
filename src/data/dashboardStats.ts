@@ -1,6 +1,6 @@
 import { curriculumStages, progressNumbers, subjects, TODAY, type Subject } from './curriculum'
 import { effectiveResult, stageKey, type RuleResult, type RuleSettings } from './operationRules'
-import { getFilteredShare, performanceData } from './performance'
+import { getFilteredShare } from './performance'
 import { ERROR_RATE_THRESHOLD, getProgressResult } from './progressResults'
 
 // 대시보드 집계(처리 구성·오류율). 대시보드와 수정내역 mock(errors.ts)이 같은 값을 쓰도록 data 모듈에 둔다.
@@ -25,14 +25,12 @@ export type SubjectStat = Composition & { subject: Subject; corrected: number; c
 export const subjectOrder: Subject[] = ['국어', '수학', '영어', '과학'].filter((item): item is Subject => (subjects as readonly string[]).includes(item))
 
 // 과목·단계·진도번호 처리 구성과 오류율.
-// - 단계 장 수: 대시보드 실적(performanceData)의 단계별 제출량
-// - 구성: 단계 장 수를 저장된 배정별 진도번호 처리량 비중으로 나눈다(기준설정 배정이 바뀌면 함께 바뀜)
-// - 오류율: 검수배정 진도번호의 처리결과(progressResults)로 계산. 진도번호 값은 기준설정 화면과 같다.
-// 프로토타입은 두 mock의 장 수 규모가 다르다(진도번호 장 수 = 기준설정 처리결과 규모). 실제 서비스는 같은 집계 API에서 내려받는다.
+// - 단계 장 수: 진도번호 제출량(progressResults, submissionProfile 기반)의 합. 기준설정 화면 진도번호 값과 같은 규모다.
+// - 구성: 필터링을 뺀 처리량을 저장된 배정별 진도번호 처리량 비중으로 나눈다(기준설정 배정이 바뀌면 함께 바뀜)
+// - 오류율: 검수배정 진도번호의 처리결과(progressResults)로 계산한다.
 export function buildSubjectStats(ruleSettings: RuleSettings, month: string): SubjectStat[] {
   const start = `${month}-01`
   const end = monthEnd(month)
-  const monthRows = performanceData.filter((row) => row.date >= start && row.date <= end)
   return subjectOrder.map((subject) => {
     let overCount = 0
     let reviewProgresses = 0
@@ -53,7 +51,7 @@ export function buildSubjectStats(ruleSettings: RuleSettings, month: string): Su
       const rawReview = routeVolume('검수후확정')
       const rawCorrected = progresses.reduce((sum, item) => sum + item.corrected, 0)
       // 제출량 중 필터링된 장 수를 먼저 빼고, 남은 처리량을 배정별로 나눈다.
-      const submitted = monthRows.filter((row) => row.subject === subject && row.stage === stage).reduce((sum, row) => sum + row.total, 0)
+      const submitted = rawTotal
       const filter = Math.round(submitted * getFilteredShare(subject, stage, month))
       const processed = submitted - filter
       const auto = rawTotal ? Math.round(processed * routeVolume('자동확정') / rawTotal) : 0

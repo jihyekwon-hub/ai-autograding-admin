@@ -1,9 +1,10 @@
 import { TODAY } from './curriculum'
 import { effectiveResult, type ProgressSetting } from './operationRules'
+import { dataMonthFactors, submissionProfile } from './submissionProfile'
 
 // 진도번호별 처리결과 mock 데이터. 실제 서비스에서는 처리결과 집계 API가 실시간 값을 내려준다.
 // 처리결과 = 회원에게 발송까지 모든 작업이 끝난(완료) 장 수.
-// 전체 제출 = 조회기간 동안 해당 진도번호로 제출된 답안 총량.
+// 전체 제출 = 조회기간 동안 해당 진도번호로 제출된 답안 총량(submissionProfile.ts 기반).
 // 진도번호는 배정 하나만 가지므로, 제출된 답안은 모두 그 배정의 처리결과가 된다(배정이 없으면 채점센터).
 // 오류 = 검수후확정 장 중 검수교사가 AI 판정을 수정한 뒤 확정한 장 수.
 
@@ -25,6 +26,35 @@ function hash(text: string) {
     value = Math.imul(value, 16777619)
   }
   return value >>> 0
+}
+
+// 요일별 제출 비중(평일 1, 토요일 0.6, 일요일 0.35)
+function weekdayWeight(day: string) {
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
+  return weekday === 0 ? 0.35 : weekday === 6 ? 0.6 : 1
+}
+
+const monthWeightCache = new Map<string, number>()
+/** 한 달 전체(기준일 이후 포함)의 요일 비중 합. 월 제출량을 날짜별로 나눌 때 쓴다. */
+function monthWeight(month: string) {
+  const cached = monthWeightCache.get(month)
+  if (cached !== undefined) return cached
+  const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
+  let weight = 0
+  for (let day = 1; day <= lastDay; day += 1) weight += weekdayWeight(`${month}-${String(day).padStart(2, '0')}`)
+  monthWeightCache.set(month, weight)
+  return weight
+}
+
+/**
+ * 진도번호의 월 제출량: 제출량 프로파일(submissionProfile) × 월 계수.
+ * 월 계수는 2026년 1~6월은 dataMonthFactors, 그 밖의 달은 단계·월마다 약 ±3% mock 값.
+ */
+function monthVolume(subject: string, stage: string, progress: number, month: string) {
+  const key = `${subject}|${stage}`
+  const average = submissionProfile[key]?.[progress - 1] ?? 0
+  const factor = dataMonthFactors[key]?.[month] ?? 1 + ((hash(`${key}|${month}|volume`) % 61) - 30) / 1000
+  return average * factor
 }
 
 function daysBetween(start: string, end: string) {
@@ -49,10 +79,9 @@ export function getProgressResult(subject: string, stage: string, progress: numb
   const baseErrorRate = 0.0055 + unit ** 25 * 0.01 + (subjectErrorBias[subject] ?? 0) + hot
   daysBetween(start, end).forEach((day) => {
     const seed = hash(`${subject}|${stage}|${progress}|${day}`)
-    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
-    const weekdayFactor = weekday === 0 ? 0.35 : weekday === 6 ? 0.6 : 1
-    // 진도번호 하루 제출량(mock): 평일 약 120~380장
-    const total = Math.round((120 + (seed % 261)) * weekdayFactor)
+    const month = day.slice(0, 7)
+    // 진도번호 하루 제출량: 월 제출량을 요일 비중으로 나눈다(평일 > 토요일 > 일요일).
+    const total = Math.round(monthVolume(subject, stage, progress, month) * weekdayWeight(day) / monthWeight(month))
     result.total += total
     if (route === '자동확정') result.auto += total
     if (route === '검수후확정') {
