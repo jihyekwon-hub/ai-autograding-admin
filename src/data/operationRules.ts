@@ -74,19 +74,19 @@ function hash(text: string) {
 }
 
 /** 과목별 기본 비중(자동배정, 검수배정). 나머지는 채점배정.
- *  초기 운영 예시: 처리량 기준으로 채점센터(약 60%)가 AI 자동채점(약 34%)보다 많고, 수학이 AI 비중이 가장 높고 국어가 가장 낮다. */
+ *  초기 운영 예시: 전체 대비 AI 자동채점 약 7%(검수배정이 자동배정보다 많음), 나머지 대부분은 채점센터. 수학이 AI 비중이 가장 높고 국어가 가장 낮다. */
 const subjectWeights: Record<Subject, [number, number]> = {
-  수학: [0.35, 0.18],
-  영어: [0.3, 0.18],
-  국어: [0.17, 0.16],
-  과학: [0.25, 0.15],
+  수학: [0.045, 0.065],
+  영어: [0.04, 0.06],
+  국어: [0.02, 0.04],
+  과학: [0.03, 0.055],
 }
 
 function seedSetting(subject: Subject, stage: string, stageIndex: number, block: number): ProgressSetting {
   const roll = hash(`${subject}|${stage}|${block}`) % 1000 / 1000
   const [autoWeight, reviewWeight] = subjectWeights[subject]
   // 낮은 단계·앞쪽 진도번호일수록 자동배정 비중을 높인다.
-  const auto = Math.min(0.85, Math.max(0.1, autoWeight - stageIndex * 0.05 + (9.5 - block) * 0.02))
+  const auto = Math.min(0.85, Math.max(0, autoWeight - stageIndex * 0.004 + (9.5 - block) * 0.002))
   const review = reviewWeight
   const variation = hash(`${subject}|${stage}|${block}|lp`) % 4
   if (roll < auto) return { result: '자동확정', lpMin: 93 + variation, lpMax: 100 }
