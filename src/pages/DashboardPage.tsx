@@ -156,7 +156,7 @@ function ErrorDetailModal({ detail, month, onClose }: { detail: SubjectStat; mon
   const stageMax = Math.max(ERROR_RATE_THRESHOLD * 1.6, ...detail.stages.map((item) => item.rate))
   const topRows = detail.stages
     .flatMap((item) => item.progresses)
-    .filter((item) => item.route === '검수후확정' && item.review > 0 && (stageFilter === '전체' || item.stage === stageFilter))
+    .filter((item) => item.routes.includes('검수후확정') && item.review > 0 && (stageFilter === '전체' || item.stage === stageFilter))
     .sort((a, b) => b.rate - a.rate || b.corrected - a.corrected)
     .slice(0, TOP_PROGRESS_COUNT)
   // 기준설정은 단계 단위 화면이라, 단계를 고르지 않았으면 오류율이 가장 높은 진도번호의 단계로 이동한다.
@@ -243,7 +243,7 @@ function CompositionDetailModal({ detail, month, onClose }: { detail: SubjectSta
 
   const allProgresses = detail.stages.flatMap((item) => item.progresses)
   const topRows = allProgresses
-    .filter((item) => (routeFilter === '전체' || item.route === routeFilter) && (stageFilter === '전체' || item.stage === stageFilter))
+    .filter((item) => (routeFilter === '전체' || item.routes.includes(routeFilter)) && (stageFilter === '전체' || item.stage === stageFilter))
     .sort((a, b) => b.total - a.total)
     .slice(0, TOP_PROGRESS_COUNT)
   const targetStage = stageFilter !== '전체' ? stageFilter : topRows[0]?.stage ?? detail.stages[0]?.stage
@@ -301,7 +301,7 @@ function CompositionDetailModal({ detail, month, onClose }: { detail: SubjectSta
                 <tr key={`${row.stage}-${row.progress}`}>
                   <td>{row.stage}</td>
                   <td>{row.progress}</td>
-                  <td><span className={`dashboard-route-pill route-${routeTone[row.route]}`}>{resultLabels[row.route]}</span></td>
+                  <td>{row.routes.map((route) => <span key={route} className={`dashboard-route-pill route-${routeTone[route]}`}>{resultLabels[route]}</span>)}</td>
                   <td>{number.format(row.total)}</td>
                 </tr>
               ))}
