@@ -1,4 +1,4 @@
-import { curriculumStages, progressNumbers, subjects, type Subject } from './curriculum'
+import { curriculumStages, progressNumbers, subjects, TODAY, type Subject } from './curriculum'
 
 // 운영기준(Routing Rule) mock 데이터.
 // 과목 · 단계 · 진도번호마다 배정(자동확정/검수후확정/채점센터) 중 하나만 선택하고, 선택한 배정의 LP 범위를 가진다.
@@ -108,4 +108,4 @@ function buildInitialSettings(): RuleSettings {
 }
 
 export const initialRuleSettings: RuleSettings = buildInitialSettings()
-export const initialRulesSavedAt = '2026-11-16 09:30'
+export const initialRulesSavedAt = `${TODAY} 09:30`

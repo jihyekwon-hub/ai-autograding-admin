@@ -1,3 +1,4 @@
+import { TODAY } from './curriculum'
 import type { ReviewerSubject } from './reviewers'
 export type HistoryType = '운영기준 변경' | '검수교사 배정 변경' | '대상 변경' | '시스템 변경'
 export type HistoryRecord = { id: string; timestamp: string; type: HistoryType; subtype: string; subject: ReviewerSubject | '전체'; stage: string; scope: string; title: string; before: string; after: string; worker: string; note: string; targetKey: string }
@@ -11,4 +12,4 @@ export const historyRecords: HistoryRecord[] = [
   { id: 'HIS007', timestamp: '2026-11-13 15:05', type: '검수교사 배정 변경', subtype: '검수교사 추가', subject: '과학', stage: 'A', scope: '검수교사 D', title: '검수교사 추가', before: '-', after: '과학 A 46~100', worker: '운영관리자(admin)', note: '운영 인력 증원', targetKey: 'TCH004-PROFILE' },
   { id: 'HIS008', timestamp: '2026-11-12 11:30', type: '대상 변경', subtype: '대상 추가', subject: '과학', stage: '2A', scope: '과학 / 2A', title: '자동채점 대상 추가', before: '미적용', after: '적용', worker: '운영관리자(admin)', note: '운영 확대', targetKey: 'TARGET-SCI-2A' },
 ]
-export function createHistoryRecord(record: Omit<HistoryRecord, 'id' | 'timestamp'>): HistoryRecord { return { ...record, id: `HIS${Date.now()}`, timestamp: '2026-11-16 14:30' } }
+export function createHistoryRecord(record: Omit<HistoryRecord, 'id' | 'timestamp'>): HistoryRecord { return { ...record, id: `HIS${Date.now()}`, timestamp: `${TODAY} 14:30` } }
